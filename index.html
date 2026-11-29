@@ -114,6 +114,7 @@ main { padding-block: 16px 40px; }
 .tile.tap { cursor: pointer; }
 .refrow { display: flex; gap: 8px; align-items: center; }
 .refrow input { flex: 1; min-width: 0; }
+.field .refrow .relsel { flex: none; width: 84px; padding-left: 10px; padding-right: 6px; }
 .refrow .btn { flex: none; white-space: nowrap; }
 #refov { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; padding: 16px; }
 #refov[hidden] { display: none; }
@@ -412,8 +413,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         <input type="text" id="f-name" placeholder="Customer name" autocomplete="off">
       </div>
       <div class="field">
-        <label for="f-father">S/o (Father Name)</label>
-        <input type="text" id="f-father" placeholder="Enter father name" autocomplete="off">
+        <label for="f-father">Father / Husband name</label>
+        <div class="refrow"><select id="f-rel" class="relsel"><option value="so">S/o</option><option value="wo">W/o</option><option value="do">D/o</option></select><input type="text" id="f-father" placeholder="Enter name" autocomplete="off"></div>
       </div>
       <div class="field">
         <label for="f-phone">Phone number</label>
@@ -787,11 +788,13 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     return h + "</div>";
   }
 
+  var RELS = { so: "S/o", wo: "W/o", do: "D/o" };
+  function relOf(c) { return c.fatherName ? (RELS[c.rel] || "S/o") + " " + c.fatherName : ""; }
   function renderDetail() {
     var c = byId(selectedId);
     if (!c) { $("#detail").innerHTML = ""; return; }
     var done = isDone(c), nd = nextDue(c), pl = function (n) { return n + (c.scheme === "daily" ? (n === 1 ? " day" : " days") : (n === 1 ? " week" : " weeks")); };
-    var who = [c.fatherName ? "S/o " + esc(c.fatherName) : "", esc(c.area || ""), esc([c.phone, c.altPhone].filter(Boolean).join(" / "))].filter(Boolean).join(" · ");
+    var who = [c.fatherName ? esc(relOf(c)) : "", esc(c.area || ""), esc([c.phone, c.altPhone].filter(Boolean).join(" / "))].filter(Boolean).join(" · ");
     var h = '<div class="head2"><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p>" +
       '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h2 class=\"dname\">" + esc(c.name) + "</h2>" +
       (who ? '<p class="meta">' + who + "</p>" : "") + actionsHtml(c, true);
@@ -1321,7 +1324,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     });
     existList = existList.slice(0, 8);
     box.innerHTML = existList.length ? existList.map(function (e, i) {
-      return '<button class="rcust exist" type="button" data-ex="' + i + '"><div><b>' + esc(e.c.name) + (e.c.fatherName ? " S/o " + esc(e.c.fatherName) : "") + "</b><small>" + esc(e.c.phone || "") + (e.c.area ? " · " + esc(e.c.area) : "") +
+      return '<button class="rcust exist" type="button" data-ex="' + i + '"><div><b>' + esc(e.c.name) + (e.c.fatherName ? " " + esc(relOf(e.c)) : "") + "</b><small>" + esc(e.c.phone || "") + (e.c.area ? " · " + esc(e.c.area) : "") +
         "</small></div><div class=\"ramt\"><small>" + e.n + (e.n === 1 ? " loan" : " loans") + "</small><b class=\"" + (e.active ? "warnt" : "") + "\">" + (e.active ? "Active loan இருக்கு" : "Completed") + "</b></div></button>";
     }).join("") : '<p class="hint">பொருத்தமான customer இல்லை.</p>';
   }
@@ -1329,7 +1332,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   $("#exist-res").addEventListener("click", function (e) {
     var b = e.target.closest("[data-ex]"); if (!b) return;
     var c = existList[+b.getAttribute("data-ex")].c;
-    $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || "";
+    $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
     $("#f-phone").value = c.phone || ""; $("#f-alt").value = c.altPhone || ""; $("#f-area").value = c.area || "";
     $("#f-exist").value = ""; $("#exist-res").innerHTML = ""; existList = [];
     syncId(); toast(c.name + " எடுக்கப்பட்டது. Loan details போடுங்க.");
@@ -1351,7 +1354,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   }
   function startEdit(c) {
     editingId = c.id; idTouched = true;
-    $("#f-id").value = c.loanId || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || "";
+    $("#f-id").value = c.loanId || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
     $("#f-phone").value = c.phone || ""; $("#f-alt").value = c.altPhone || ""; $("#f-area").value = c.area || ""; $("#f-loan").value = c.loanAmount || "";
     $("#f-interest").value = c.interest == null ? "" : c.interest;
     $("#f-mode").value = c.scheme || "weekly";
@@ -1386,7 +1389,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     if (!ld) { toast("Choose the loan date."); return; }
     var n = weeks, span = mode === "daily" ? weeks : weeks * 7;
     var doc = {
-      loanId: loanId, name: name, fatherName: $("#f-father").value.trim(), phone: $("#f-phone").value.trim(), altPhone: $("#f-alt").value.trim(), area: $("#f-area").value.trim(),
+      loanId: loanId, name: name, fatherName: $("#f-father").value.trim(), rel: $("#f-rel").value, phone: $("#f-phone").value.trim(), altPhone: $("#f-alt").value.trim(), area: $("#f-area").value.trim(),
       loanAmount: loan, interest: intr, disbursed: loan - intr, rate: Math.round(intr / loan * 10000) / 100,
       weeks: mode === "daily" ? Math.ceil(weeks / 7) : weeks, days: mode === "daily" ? weeks : null, scheme: mode, installment: Math.ceil(loan / n), totalDue: loan,
       loanDate: ld, firstDate: addDays(ld, mode === "daily" ? 1 : 7), endDate: addDays(ld, span),
@@ -1508,10 +1511,10 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     renderBackup(); toast("Backup downloaded.");
   });
   $("#bk-csv").addEventListener("click", function () {
-    var head = ["Account", "Loan ID", "Name", "Father", "Phone", "Alt Phone", "Area", "Loan Amount", "Interest", "Disbursed", "Mode", "Period", "Installment", "Total Due", "Loan Date", "First Collection", "End Date", "Paid", "Balance", "Reference", "Notes"];
+    var head = ["Account", "Loan ID", "Name", "Relation", "Father/Husband", "Phone", "Alt Phone", "Area", "Loan Amount", "Interest", "Disbursed", "Mode", "Period", "Installment", "Total Due", "Loan Date", "First Collection", "End Date", "Paid", "Balance", "Reference", "Notes"];
     var lines = [head.map(csvCell).join(",")];
     customers.slice().sort(function (a, b) { return (parseInt(a.loanId, 10) || 0) - (parseInt(b.loanId, 10) || 0); }).forEach(function (c) {
-      lines.push([acct === "aa" ? "AA" : "Venus", c.loanId, c.name, c.fatherName, c.phone, c.altPhone, c.area, c.loanAmount, c.interest, c.disbursed, c.scheme, (c.scheme === "daily" ? count(c) + " days" : c.weeks + " weeks"), c.installment, c.totalDue,
+      lines.push([acct === "aa" ? "AA" : "Venus", c.loanId, c.name, (RELS[c.rel] || "S/o"), c.fatherName, c.phone, c.altPhone, c.area, c.loanAmount, c.interest, c.disbursed, c.scheme, (c.scheme === "daily" ? count(c) + " days" : c.weeks + " weeks"), c.installment, c.totalDue,
         c.loanDate, c.firstDate, c.endDate, sum(c), pendingOf(c), c.reference, c.notes].map(csvCell).join(","));
     });
     saveFile("my-finance-" + acct + "-customers-" + today() + ".csv", "﻿" + lines.join("\r\n"), "text/csv");

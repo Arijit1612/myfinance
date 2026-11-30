@@ -1042,6 +1042,23 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     }
     return null;
   }
+  /* part of this due date's installment already paid on EARLIER dates -> {amt, date} */
+  function earlyCredit(c, t) {
+    var inst = +c.installment || 0, step = c.scheme === "daily" ? 1 : 7, n = count(c);
+    if (!inst || !c.firstDate || !isDueToday(c, t)) return null;
+    var a = parts(c.firstDate), b = parts(t);
+    var k = Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000 / step);
+    if (k < 0 || k >= n) return null;
+    var run = 0, last = null, ds = Object.keys(c.paid || {}).sort();
+    for (var i = 0; i < ds.length; i++) {
+      if (ds[i] >= t) break;
+      var e = c.paid[ds[i]], v = (+e.cash || 0) + (+e.upi || 0);
+      if (v <= 0) continue;
+      run += v; last = ds[i];
+    }
+    var cr = run - k * inst;
+    return cr > 0 && cr < inst ? { amt: cr, date: last } : null;
+  }
   function dmyS(x) { var q = parts(x); return pad(q[2]) + "/" + pad(q[1]) + "/" + String(q[0]).slice(2); }
   function renderCollection() {
     var t = cdate, q = cquery.trim().toLowerCase(), future = t > today();
@@ -1050,13 +1067,15 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       var p = paidOn(c, t), tot = p.cash + p.upi, due = dueToday(c, t);
       var se = tot === 0 ? settledElsewhere(c, t) : null;
       if (se) due = se.amt;
+      var ec = se ? null : earlyCredit(c, t);
+      if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
       var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || !!se);
       if (!listed && tot > 0) due = tot;
       got += tot;
       if (listed && isDueToday(c, t)) { target += due; if (!se) left += Math.max(due - tot, 0); }
       var match = !q || [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       var visible = q ? (match && (!isDone(c) || tot > 0)) : (listed || tot > 0);
-      if (visible) rows.push({ c: c, due: due, tot: tot, se: se, rank: se ? 2 : tot > 0 ? (tot >= due ? 2 : 1) : 0 });
+      if (visible) rows.push({ c: c, due: due, tot: tot, se: se, ec: ec, rank: se ? 2 : tot > 0 ? (tot >= due ? 2 : 1) : 0 });
     });
     rows.sort(function (a, b) { return a.rank - b.rank || (parseInt(a.c.loanId, 10) || 0) - (parseInt(b.c.loanId, 10) || 0); });
     var pct = target ? Math.min(100, Math.round(got / target * 100)) : 0;
@@ -1077,7 +1096,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         : r.rank === 2 ? '<span class="st s2">✓ Collected ' + inr(r.tot) + "</span>"
         : r.rank === 1 ? '<span class="st s1">Collected ' + inr(r.tot) + "</span>"
         : '<span class="st s0">' + (future ? "Due" : "Pending") + "</span>";
-      var sub = ["Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) ? "" : "Not due on this date"].filter(Boolean).join(" · ");
+      var sub = ["Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) ? "" : "Not due on this date", r.ec ? inr(r.ec.amt) + " already paid " + dmyS(r.ec.date) : ""].filter(Boolean).join(" · ");
       var h = '<article class="crow r' + r.rank + '"><button class="chead" ' + (future ? "" : 'data-crow="' + id + '" ') + 'aria-expanded="' + (colOpen === c.id) + '">' +
         '<span class="cl"><span class="cname">' + esc(c.name) + '</span><span class="csub">' + sub + "</span></span>" +
         '<span class="cr"><span class="camt">' + inr(r.due) + "</span>" + st + "</span></button>";

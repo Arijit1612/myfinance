@@ -1086,8 +1086,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (se) due = se.amt;
       var ec = se ? null : earlyCredit(c, t);
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
-      var inSched = isDueToday(c, t) && schedIdx(c, t) >= 0;
-      var listed = inSched && (t < today() || !isDone(c) || tot > 0);
+      var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || (t < today() && schedIdx(c, t) >= 0));
       if (!listed && tot > 0) due = tot;
       var match = !q || [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       if (gotTab) {

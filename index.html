@@ -1050,6 +1050,14 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     }
     return null;
   }
+  /* index of the installment due on date t (0-based), or -1 if t is outside the schedule */
+  function schedIdx(c, t) {
+    var step = c.scheme === "daily" ? 1 : 7, n = count(c);
+    if (!c.firstDate) return -1;
+    var a = parts(c.firstDate), b = parts(t);
+    var k = Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000 / step);
+    return k >= 0 && k < n ? k : -1;
+  }
   /* part of this due date's installment already paid on EARLIER dates -> {amt, date} */
   function earlyCredit(c, t) {
     var inst = +c.installment || 0, step = c.scheme === "daily" ? 1 : 7, n = count(c);
@@ -1078,14 +1086,15 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (se) due = se.amt;
       var ec = se ? null : earlyCredit(c, t);
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
-      var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || !!se);
+      var inSched = isDueToday(c, t) && schedIdx(c, t) >= 0;
+      var listed = inSched && (t < today() || !isDone(c) || tot > 0);
       if (!listed && tot > 0) due = tot;
       var match = !q || [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       if (gotTab) {
         if (tot > 0) { cashT += p.cash; upiT += p.upi; nPpl++; if (match) rows.push({ c: c, due: tot, tot: tot, se: null, ec: null, rank: 2, p: p }); }
         return;
       }
-      if (listed) { target += due; got += se ? se.amt : Math.min(tot, due); if (!se) left += Math.max(due - tot, 0); }
+      if (listed && !(se && se.date < t)) { target += due; got += se ? se.amt : Math.min(tot, due); if (!se) left += Math.max(due - tot, 0); }
       var visible = q ? (match && (!isDone(c) || tot > 0)) : listed;
       if (visible) rows.push({ c: c, due: due, tot: tot, se: se, ec: ec, rank: se ? 2 : tot > 0 ? (tot >= due ? 2 : 1) : 0 });
     });

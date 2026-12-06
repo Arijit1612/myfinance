@@ -213,6 +213,9 @@ main { padding-block: 16px 40px; }
 .daterow { display: flex; gap: 8px; align-items: stretch; }
 .daterow input { flex: 1 1 auto; }
 .sum { display: grid; gap: 10px; }
+.ctabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.ctabs button { padding: 11px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--fg); font-size: 15px; cursor: pointer; font-family: inherit; }
+.ctabs button.on { background: var(--tab-on); border-color: var(--accent); color: #fff; }
 .sum3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .sum3 div { background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; }
 .sum3 p { margin: 0; }
@@ -387,6 +390,10 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       <div class="field">
         <label for="c-date">Collection date</label>
         <div class="daterow"><input type="date" id="c-date"><button type="button" class="btn ghost small" id="c-today">Today</button></div>
+      </div>
+      <div class="ctabs" id="ctabs">
+        <button type="button" data-ctab="due" class="on">Due list</button>
+        <button type="button" data-ctab="got">Collected</button>
       </div>
       <div class="sum" id="csum"></div>
       <div class="field">
@@ -1018,6 +1025,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   var colOpen = null;
   var cdate = today();
   var cquery = "";
+  var ctab = "due";
   function dueToday(c, d) {
     var p = paidOn(c, d);
     return Math.min(+c.installment || 0, pendingOf(c) + p.cash + p.upi);
@@ -1063,6 +1071,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   function renderCollection() {
     var t = cdate, q = cquery.trim().toLowerCase(), future = t > today();
     var rows = [], target = 0, got = 0, left = 0;
+    var gotTab = ctab === "got", cashT = 0, upiT = 0, nPpl = 0;
     customers.forEach(function (c) {
       var p = paidOn(c, t), tot = p.cash + p.upi, due = dueToday(c, t);
       var se = tot === 0 ? settledElsewhere(c, t) : null;
@@ -1071,32 +1080,42 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
       var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || !!se);
       if (!listed && tot > 0) due = tot;
-      got += tot;
-      if (listed && isDueToday(c, t)) { target += due; if (!se) left += Math.max(due - tot, 0); }
       var match = !q || [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
-      var visible = q ? (match && (!isDone(c) || tot > 0)) : (listed || tot > 0);
+      if (gotTab) {
+        if (tot > 0) { cashT += p.cash; upiT += p.upi; nPpl++; if (match) rows.push({ c: c, due: tot, tot: tot, se: null, ec: null, rank: 2, p: p }); }
+        return;
+      }
+      if (listed) { target += due; got += se ? se.amt : Math.min(tot, due); if (!se) left += Math.max(due - tot, 0); }
+      var visible = q ? (match && (!isDone(c) || tot > 0)) : listed;
       if (visible) rows.push({ c: c, due: due, tot: tot, se: se, ec: ec, rank: se ? 2 : tot > 0 ? (tot >= due ? 2 : 1) : 0 });
     });
     rows.sort(function (a, b) { return a.rank - b.rank || (parseInt(a.c.loanId, 10) || 0) - (parseInt(b.c.loanId, 10) || 0); });
     var pct = target ? Math.min(100, Math.round(got / target * 100)) : 0;
+    $("#ctabs").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-ctab") === ctab); });
+    if (gotTab) {
+      $("#csum").innerHTML = '<div class="sum3">' +
+        '<div><p class="k">Cash</p><p class="v">' + inr(cashT) + "</p></div>" +
+        '<div><p class="k">GPay / UPI</p><p class="v">' + inr(upiT) + "</p></div>" +
+        '<div><p class="k">மொத்தம் (' + nPpl + ')</p><p class="v good">' + inr(cashT + upiT) + "</p></div></div>";
+    } else
     $("#csum").innerHTML = '<div class="sum3">' +
       '<div><p class="k">Target</p><p class="v">' + inr(target) + "</p></div>" +
       '<div><p class="k">Collected</p><p class="v ' + (got > 0 ? "good" : "") + '">' + inr(got) + "</p></div>" +
       '<div><p class="k">Left</p><p class="v ' + (left > 0 ? "warn" : "") + '">' + inr(left) + "</p></div></div>" +
       '<div class="pbar" aria-hidden="true"><i style="width:' + pct + '%"></i></div>';
     if (!rows.length) {
-      var msg = !customers.length ? (col ? "No customers yet." : "Saved data is not available in this view.") : (q ? "No customers match." : "Nothing due on this date.");
+      var msg = !customers.length ? (col ? "No customers yet." : "Saved data is not available in this view.") : (q ? "No customers match." : (gotTab ? "இந்த தேதியில் வசூல் இல்லை." : "Nothing due on this date."));
       $("#clist").innerHTML = '<div class="empty"><p>' + msg + "</p>" +
         (!customers.length && col ? '<button class="btn small" data-go="add">Add Customer</button>' : "") + "</div>";
       return;
     }
     $("#clist").innerHTML = rows.map(function (r) {
       var c = r.c, id = esc(c.id);
-      var st = r.se ? '<span class="st s2">✓ Paid ' + esc(dmyS(r.se.date)) + (r.se.date > t ? " (late)" : "") + "</span>"
+      var st = r.p ? '<span class="st s2">Cash ' + inr(r.p.cash) + " · UPI " + inr(r.p.upi) + "</span>" : r.se ? '<span class="st s2">✓ Paid ' + esc(dmyS(r.se.date)) + (r.se.date > t ? " (late)" : "") + "</span>"
         : r.rank === 2 ? '<span class="st s2">✓ Collected ' + inr(r.tot) + "</span>"
         : r.rank === 1 ? '<span class="st s1">Collected ' + inr(r.tot) + "</span>"
         : '<span class="st s0">' + (future ? "Due" : "Pending") + "</span>";
-      var sub = ["Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) ? "" : "Not due on this date", r.ec ? inr(r.ec.amt) + " already paid " + dmyS(r.ec.date) : ""].filter(Boolean).join(" · ");
+      var sub = ["Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) || r.p ? "" : "Not due on this date", r.ec ? inr(r.ec.amt) + " already paid " + dmyS(r.ec.date) : ""].filter(Boolean).join(" · ");
       var h = '<article class="crow r' + r.rank + '"><button class="chead" ' + (future ? "" : 'data-crow="' + id + '" ') + 'aria-expanded="' + (colOpen === c.id) + '">' +
         '<span class="cl"><span class="cname">' + esc(c.name) + '</span><span class="csub">' + sub + "</span></span>" +
         '<span class="cr"><span class="camt">' + inr(r.due) + "</span>" + st + "</span></button>";
@@ -1256,12 +1275,13 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var t = today();
     if (!v) return;
     if (v > tomorrow()) { toast("நாளைக்கு மேல தேதி வேண்டாம்."); v = t; }
-    cdate = v; colOpen = null;
+    cdate = v; colOpen = null; ctab = v >= t ? "due" : "got";
     $("#c-date").value = cdate;
     renderCollection();
   }
   $("#c-date").max = today();
   $("#c-date").value = cdate;
+  $("#ctabs").addEventListener("click", function (e) { var b = e.target.closest("[data-ctab]"); if (!b) return; ctab = b.getAttribute("data-ctab"); colOpen = null; renderCollection(); });
   $("#c-date").addEventListener("change", function (e) { setCDate(e.target.value); });
   $("#c-today").addEventListener("click", function () { setCDate(today()); });
   $("#csearch").addEventListener("input", function (e) { cquery = e.target.value; renderCollection(); });

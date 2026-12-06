@@ -213,9 +213,15 @@ main { padding-block: 16px 40px; }
 .daterow { display: flex; gap: 8px; align-items: stretch; }
 .daterow input { flex: 1 1 auto; }
 .sum { display: grid; gap: 10px; }
-.ctabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.ctabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
 .ctabs button { padding: 11px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--fg); font-size: 15px; cursor: pointer; font-family: inherit; }
 .ctabs button.on { background: var(--tab-on); border-color: var(--accent); color: #fff; }
+.wday { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; background: var(--field); }
+.wday h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.wday h3 span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.wrow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.wrow .wn small { display: block; color: var(--muted); font-size: 12px; }
+.wnone { margin: 0; color: var(--muted); font-size: 13px; }
 .sum3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .sum3 div { background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; }
 .sum3 p { margin: 0; }
@@ -394,6 +400,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       <div class="ctabs" id="ctabs">
         <button type="button" data-ctab="due" class="on">Due list</button>
         <button type="button" data-ctab="got">Collected</button>
+        <button type="button" data-ctab="week">Week Plan</button>
       </div>
       <div class="sum" id="csum"></div>
       <div class="field">
@@ -1076,7 +1083,47 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     return cr > 0 && cr < inst ? { amt: cr, date: last } : null;
   }
   function dmyS(x) { var q = parts(x); return pad(q[2]) + "/" + pad(q[1]) + "/" + String(q[0]).slice(2); }
+  var TDAY = ["ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"];
+  function addDays(d, n) { var q = parts(d), x = new Date(Date.UTC(q[0], q[1] - 1, q[2] + n)); return x.getUTCFullYear() + "-" + pad(x.getUTCMonth() + 1) + "-" + pad(x.getUTCDate()); }
+  function renderWeek() {
+    $("#ctabs").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-ctab") === "week"); });
+    $("#csearch").parentNode.hidden = true;
+    var t0 = today(), rem = {}, grand = 0, days = [];
+    customers.forEach(function (c) { rem[c.id] = pendingOf(c); });
+    for (var i = 0; i < 7; i++) {
+      var d = addDays(t0, i), list = [], tot = 0;
+      customers.forEach(function (c) {
+        if (!isDueToday(c, d) || rem[c.id] <= 0) return;
+        var inst = +c.installment || 0, amt;
+        if (d === t0) {
+          var p = paidOn(c, d), pt = p.cash + p.upi;
+          if (settledElsewhere(c, d)) return;
+          var ec = earlyCredit(c, d);
+          amt = Math.max(Math.min(inst, rem[c.id] + pt) - (ec ? ec.amt : 0) - pt, 0);
+        } else {
+          if (settledElsewhere(c, d)) return;
+          var ec2 = earlyCredit(c, d);
+          amt = Math.min(inst, rem[c.id]) - (ec2 ? ec2.amt : 0);
+        }
+        amt = Math.min(amt, rem[c.id]);
+        if (amt <= 0) return;
+        rem[c.id] -= amt; list.push({ c: c, amt: amt }); tot += amt;
+      });
+      list.sort(function (a, b) { return (parseInt(a.c.loanId, 10) || 0) - (parseInt(b.c.loanId, 10) || 0); });
+      grand += tot; days.push({ d: d, list: list, tot: tot });
+    }
+    $("#csum").innerHTML = '<div class="sum3"><div><p class="k">7 நாள் மொத்தம்</p><p class="v good">' + inr(grand) + "</p></div></div>";
+    $("#clist").innerHTML = days.map(function (x) {
+      var w = TDAY[new Date(x.d + "T00:00:00Z").getUTCDay()];
+      return '<div class="wday"><h3>' + w + " · " + esc(dmyS(x.d)) + (x.d === t0 ? " (இன்று)" : "") + "<span>" + inr(x.tot) + " · " + x.list.length + " பேர்</span></h3>" +
+        (x.list.length ? x.list.map(function (r) {
+          return '<div class="wrow"><span class="wn">' + esc(r.c.name) + '<small>Loan ID: ' + esc(r.c.loanId || "") + (r.c.area ? " · " + esc(r.c.area) : "") + "</small></span><b>" + inr(r.amt) + "</b></div>";
+        }).join("") : '<p class="wnone">யாரும் இல்லை</p>') + "</div>";
+    }).join("");
+  }
   function renderCollection() {
+    if (ctab === "week") { renderWeek(); return; }
+    $("#csearch").parentNode.hidden = false;
     var t = cdate, q = cquery.trim().toLowerCase(), future = t > today();
     var rows = [], target = 0, got = 0, left = 0;
     var gotTab = ctab === "got", cashT = 0, upiT = 0, nPpl = 0;

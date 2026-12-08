@@ -423,8 +423,12 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         <input type="text" id="f-id" autocomplete="off">
       </div>
       <div class="field">
+        <label for="f-shop">Shop name (optional)</label>
+        <input type="text" id="f-shop" placeholder="கடை பெயருக்கு loan என்றால் மட்டும்" autocomplete="off">
+      </div>
+      <div class="field">
         <label for="f-name">Customer name *</label>
-        <input type="text" id="f-name" placeholder="Customer name" autocomplete="off">
+        <input type="text" id="f-name" placeholder="Customer name (நபர் பெயர் கட்டாயம்)" autocomplete="off">
       </div>
       <div class="field">
         <label for="f-father">Father / Husband name</label>
@@ -752,7 +756,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       '<button class="btn ghost small" data-lf="all" type="button">✕ ' + (listFilter === "done" ? "Completed மட்டும்" : "Active மட்டும்") + " (எல்லோரையும் காட்ட தொடுங்க)</button>";
     var rows = base.filter(function (c) {
       if (!q) return true;
-      return [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
+      return [c.name, c.shop, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
     });
     if (!rows.length) {
       var msg = base.length ? "No customers match." : (customers.length && listFilter !== "all") ? (listFilter === "done" ? "Completed customers இன்னும் இல்லை." : "Active customers இல்லை.") : customers.length ? "No customers match." : (col ? "No customers yet." : "Saved data is not available in this view.");
@@ -764,7 +768,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       var done = isDone(c);
       return '<article class="cust" data-open="' + esc(c.id) + '">' +
         '<div class="head2"><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p>" +
-        '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h3>" + esc(c.name) + "</h3>" +
+        '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h3>" + esc(ttl(c)) + "</h3>" + (c.shop ? '<p class="meta">' + esc(c.name) + "</p>" : "") +
         actionsHtml(c, false) + "</article>";
     }).join("");
   }
@@ -802,6 +806,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     return h + "</div>";
   }
 
+  function ttl(c) { return c.shop ? c.shop : c.name; }
+  function sub2(c) { return c.shop ? c.name : ""; }
   var RELS = { so: "S/o", wo: "W/o", do: "D/o" };
   function relOf(c) { return c.fatherName ? (RELS[c.rel] || "S/o") + " " + c.fatherName : ""; }
   function renderDetail() {
@@ -810,7 +816,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var done = isDone(c), nd = nextDue(c), pl = function (n) { return n + (c.scheme === "daily" ? (n === 1 ? " day" : " days") : (n === 1 ? " week" : " weeks")); };
     var who = [c.fatherName ? esc(relOf(c)) : "", esc(c.area || ""), esc([c.phone, c.altPhone].filter(Boolean).join(" / "))].filter(Boolean).join(" · ");
     var h = '<div class="head2"><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p>" +
-      '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h2 class=\"dname\">" + esc(c.name) + "</h2>" +
+      '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h2 class=\"dname\">" + esc(ttl(c)) + "</h2>" +
+      (c.shop ? '<p class="meta">Customer: ' + esc(c.name) + "</p>" : "") +
       (who ? '<p class="meta">' + who + "</p>" : "") + actionsHtml(c, true);
     if (infoOpen) {
       var rows = [
@@ -915,7 +922,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (k !== keys[0]) L += row("Opening", o.oC, o.oB, "", "mut");
       o.cap.forEach(function (x) { var bk = x.mode === "bank", v = +x.amount || 0; L += row("Capital" + (x.note ? " · " + esc(x.note) : ""), bk ? 0 : v, bk ? v : 0) + btns(x); });
       if (o.n) L += row("Collection ›<small>" + o.n + " பேர்</small>", o.cc, o.cu, ' data-cday="' + esc(o.d) + '"', "cday");
-      o.loans.forEach(function (c) { var bk = c.dmode === "bank", v = +c.disbursed || 0; R += row(esc(c.name) + "<small>Loan ID: " + esc(c.loanId || "") + "</small>", bk ? 0 : v, bk ? v : 0); });
+      o.loans.forEach(function (c) { var bk = c.dmode === "bank", v = +c.disbursed || 0; R += row(esc(ttl(c)) + "<small>Loan ID: " + esc(c.loanId || "") + "</small>", bk ? 0 : v, bk ? v : 0); });
       o.wd.forEach(function (x) { var bk = x.mode === "bank", v = +x.amount || 0; R += row("Withdraw" + (x.note ? " · " + esc(x.note) : ""), bk ? 0 : v, bk ? v : 0) + btns(x); });
       R += row("Closing", o.cC, o.cB, "", "cls");
       var tC = o.cC + o.outC, tB = o.cB + o.outB;
@@ -985,7 +992,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var h = '<div class="ptotal"><div><small>Overdue மொத்தம்</small><b>' + esc(inr(tot)) + '</b></div><div><small>மொத்த Balance</small><b>' + esc(inr(bal)) + "</b></div></div>";
     h += '<div class="rdetail pl">' + rows.map(function (r) {
       var c = r.c, u = c.scheme === "daily" ? "day" : "wk";
-      return '<div class="rcust" data-open="' + esc(c.id) + '"><div><b>' + esc(c.loanId || "") + " · " + esc(c.name) + "</b><small>" + esc(c.phone || "") + (c.area ? " · " + esc(c.area) : "") + "</small><small>" + esc(fmtD(r.o.since)) + " முதல் · " + r.o.days + " days late</small></div><div class=\"ramt\"><b class=\"warnt\">" + esc(inr(r.o.amt)) + "</b><small>Balance " + esc(inr(pendingOf(c))) + "</small></div></div>";
+      return '<div class="rcust" data-open="' + esc(c.id) + '"><div><b>' + esc(c.loanId || "") + " · " + esc(ttl(c)) + "</b><small>" + esc(c.phone || "") + (c.area ? " · " + esc(c.area) : "") + "</small><small>" + esc(fmtD(r.o.since)) + " முதல் · " + r.o.days + " days late</small></div><div class=\"ramt\"><b class=\"warnt\">" + esc(inr(r.o.amt)) + "</b><small>Balance " + esc(inr(pendingOf(c))) + "</small></div></div>";
     }).join("") + "</div>";
     el.innerHTML = h;
   }
@@ -1012,7 +1019,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (open) {
         r.list.sort(function (a, b2) { return a.loanDate < b2.loanDate ? 1 : a.loanDate > b2.loanDate ? -1 : 0; });
         h += '<div class="rdetail">' + r.list.map(function (c) {
-          return '<div class="rcust" data-open="' + esc(c.id) + '"><div><b>' + esc(c.loanId || "") + " · " + esc(c.name) + "</b><small>" + esc(fmtD(c.loanDate)) + "</small></div><div class=\"ramt\"><b>" + esc(inr(+c.disbursed || 0)) + "</b><small>Loan " + esc(inr(+c.loanAmount || 0)) + "</small></div></div>";
+          return '<div class="rcust" data-open="' + esc(c.id) + '"><div><b>' + esc(c.loanId || "") + " · " + esc(ttl(c)) + "</b><small>" + esc(fmtD(c.loanDate)) + "</small></div><div class=\"ramt\"><b>" + esc(inr(+c.disbursed || 0)) + "</b><small>Loan " + esc(inr(+c.loanAmount || 0)) + "</small></div></div>";
         }).join("") + "</div>";
       }
     });
@@ -1117,7 +1124,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       var w = TDAY[new Date(x.d + "T00:00:00Z").getUTCDay()];
       return '<div class="wday"><h3>' + w + " · " + esc(dmyS(x.d)) + (x.d === t0 ? " (இன்று)" : "") + "<span>" + inr(x.tot) + " · " + x.list.length + " பேர்</span></h3>" +
         (x.list.length ? x.list.map(function (r) {
-          return '<div class="wrow"><span class="wn">' + esc(r.c.name) + '<small>Loan ID: ' + esc(r.c.loanId || "") + (r.c.area ? " · " + esc(r.c.area) : "") + "</small></span><b>" + inr(r.amt) + "</b></div>";
+          return '<div class="wrow"><span class="wn">' + esc(ttl(r.c)) + '<small>' + (r.c.shop ? esc(r.c.name) + " · " : "") + 'Loan ID: ' + esc(r.c.loanId || "") + (r.c.area ? " · " + esc(r.c.area) : "") + "</small></span><b>" + inr(r.amt) + "</b></div>";
         }).join("") : '<p class="wnone">யாரும் இல்லை</p>') + "</div>";
     }).join("");
   }
@@ -1135,7 +1142,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
       var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || (t < today() && schedIdx(c, t) >= 0));
       if (!listed && tot > 0) due = tot;
-      var match = !q || [c.name, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
+      var match = !q || [c.name, c.shop, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       if (gotTab) {
         if (tot > 0) { cashT += p.cash; upiT += p.upi; nPpl++; if (match) rows.push({ c: c, due: tot, tot: tot, se: null, ec: null, rank: 2, p: p }); }
         return;
@@ -1170,9 +1177,9 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         : r.rank === 2 ? '<span class="st s2">✓ Collected ' + inr(r.tot) + "</span>"
         : r.rank === 1 ? '<span class="st s1">Collected ' + inr(r.tot) + "</span>"
         : '<span class="st s0">' + (future ? "Due" : "Pending") + "</span>";
-      var sub = ["Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) || r.p ? "" : "Not due on this date", r.ec ? inr(r.ec.amt) + " already paid " + dmyS(r.ec.date) : ""].filter(Boolean).join(" · ");
+      var sub = [esc(sub2(c)), "Loan ID: " + esc(c.loanId || ""), esc(c.area || ""), isDueToday(c, t) || r.p ? "" : "Not due on this date", r.ec ? inr(r.ec.amt) + " already paid " + dmyS(r.ec.date) : ""].filter(Boolean).join(" · ");
       var h = '<article class="crow r' + r.rank + '"><button class="chead" ' + (future ? "" : 'data-crow="' + id + '" ') + 'aria-expanded="' + (colOpen === c.id) + '">' +
-        '<span class="cl"><span class="cname">' + esc(c.name) + '</span><span class="csub">' + sub + "</span></span>" +
+        '<span class="cl"><span class="cname">' + esc(ttl(c)) + '</span><span class="csub">' + sub + "</span></span>" +
         '<span class="cr"><span class="camt">' + inr(r.due) + "</span>" + st + "</span></button>";
       if (colOpen === c.id) {
         if (r.se) {
@@ -1381,7 +1388,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var q = $("#ref-q").value.trim().toLowerCase(), box = $("#ref-res");
     var groups = {}, order = [];
     function mk(c) { return String(c.phone || "").replace(/\D/g, "").slice(-10) + "|" + String(c.name || "").trim().toLowerCase(); }
-    function hay(c) { return [c.name, c.phone, c.altPhone, c.loanId, c.fatherName, c.area].join(" ").toLowerCase(); }
+    function hay(c) { return [c.name, c.shop, c.phone, c.altPhone, c.loanId, c.fatherName, c.area].join(" ").toLowerCase(); }
     customers.forEach(function (c) {
       var k = mk(c);
       if (!groups[k]) { groups[k] = { rep: c, hit: false }; order.push(k); }
@@ -1390,7 +1397,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     });
     refList = order.filter(function (k) { return groups[k].hit; }).map(function (k) { return groups[k].rep; }).sort(function (a, b) { return (parseInt(b.loanId, 10) || 0) - (parseInt(a.loanId, 10) || 0); }).slice(0, 60);
     box.innerHTML = refList.length ? refList.map(function (c, i) {
-      return '<article class="cust" data-rf="' + i + '"><div class="head"><div><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p><h3>" + esc(c.name) + "</h3></div></div></article>";
+      return '<article class="cust" data-rf="' + i + '"><div class="head"><div><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p><h3>" + esc(ttl(c)) + "</h3>" + (c.shop ? '<p class="meta">' + esc(c.name) + "</p>" : "") + "</div></div></article>";
     }).join("") : '<p class="hint">பொருத்தமான customer இல்லை.</p>';
   }
   $("#ref-find").addEventListener("click", function () { $("#refov").hidden = false; $("#ref-q").value = ""; renderRef(); $("#ref-q").focus(); });
@@ -1399,7 +1406,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   $("#ref-res").addEventListener("click", function (e) {
     var b = e.target.closest("[data-rf]"); if (!b) return;
     var c = refList[+b.getAttribute("data-rf")];
-    $("#f-ref").value = c.name + " · Loan ID: " + (c.loanId || "");
+    $("#f-ref").value = ttl(c) + " · Loan ID: " + (c.loanId || "");
     $("#refov").hidden = true;
   });
   /* existing customer search */
@@ -1411,14 +1418,14 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var seen = {};
     customers.forEach(function (c) {
       var key = (c.phone || "") + "|" + String(c.name || "").trim().toLowerCase();
-      if (!([c.name, c.phone, c.altPhone, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0)) return;
+      if (!([c.name, c.shop, c.phone, c.altPhone, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0)) return;
       var e = seen[key];
       if (!e) { e = seen[key] = { c: c, n: 0, active: false }; existList.push(e); }
       e.n++; if (!isDone(c)) e.active = true;
     });
     existList = existList.slice(0, 8);
     box.innerHTML = existList.length ? existList.map(function (e, i) {
-      return '<button class="rcust exist" type="button" data-ex="' + i + '"><div><b>' + esc(e.c.name) + (e.c.fatherName ? " " + esc(relOf(e.c)) : "") + "</b><small>" + esc(e.c.phone || "") + (e.c.area ? " · " + esc(e.c.area) : "") +
+      return '<button class="rcust exist" type="button" data-ex="' + i + '"><div><b>' + esc(ttl(e.c)) + (e.c.shop ? " (" + esc(e.c.name) + ")" : "") + (e.c.fatherName ? " " + esc(relOf(e.c)) : "") + "</b><small>" + esc(e.c.phone || "") + (e.c.area ? " · " + esc(e.c.area) : "") +
         "</small></div><div class=\"ramt\"><small>" + e.n + (e.n === 1 ? " loan" : " loans") + "</small><b class=\"" + (e.active ? "warnt" : "") + "\">" + (e.active ? "Active loan இருக்கு" : "Completed") + "</b></div></button>";
     }).join("") : '<p class="hint">பொருத்தமான customer இல்லை.</p>';
   }
@@ -1426,7 +1433,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   $("#exist-res").addEventListener("click", function (e) {
     var b = e.target.closest("[data-ex]"); if (!b) return;
     var c = existList[+b.getAttribute("data-ex")].c;
-    $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
+    $("#f-shop").value = c.shop || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
     $("#f-phone").value = c.phone || ""; $("#f-alt").value = c.altPhone || ""; $("#f-area").value = c.area || "";
     $("#f-exist").value = ""; $("#exist-res").innerHTML = ""; existList = [];
     syncId(); toast(c.name + " எடுக்கப்பட்டது. Loan details போடுங்க.");
@@ -1448,7 +1455,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   }
   function startEdit(c) {
     editingId = c.id; idTouched = true;
-    $("#f-id").value = c.loanId || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
+    $("#f-id").value = c.loanId || ""; $("#f-shop").value = c.shop || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
     $("#f-phone").value = c.phone || ""; $("#f-alt").value = c.altPhone || ""; $("#f-area").value = c.area || ""; $("#f-loan").value = c.loanAmount || "";
     $("#f-interest").value = c.interest == null ? "" : c.interest;
     $("#f-mode").value = c.scheme || "weekly";
@@ -1483,7 +1490,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     if (!ld) { toast("Choose the loan date."); return; }
     var n = weeks, span = mode === "daily" ? weeks : weeks * 7;
     var doc = {
-      loanId: loanId, name: name, fatherName: $("#f-father").value.trim(), rel: $("#f-rel").value, phone: $("#f-phone").value.trim(), altPhone: $("#f-alt").value.trim(), area: $("#f-area").value.trim(),
+      loanId: loanId, name: name, shop: $("#f-shop").value.trim(), fatherName: $("#f-father").value.trim(), rel: $("#f-rel").value, phone: $("#f-phone").value.trim(), altPhone: $("#f-alt").value.trim(), area: $("#f-area").value.trim(),
       loanAmount: loan, interest: intr, disbursed: loan - intr, rate: Math.round(intr / loan * 10000) / 100,
       weeks: mode === "daily" ? Math.ceil(weeks / 7) : weeks, days: mode === "daily" ? weeks : null, scheme: mode, installment: Math.ceil(loan / n), totalDue: loan,
       loanDate: ld, firstDate: addDays(ld, mode === "daily" ? 1 : 7), endDate: addDays(ld, span),
@@ -1605,10 +1612,10 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     renderBackup(); toast("Backup downloaded.");
   });
   $("#bk-csv").addEventListener("click", function () {
-    var head = ["Account", "Loan ID", "Name", "Relation", "Father/Husband", "Phone", "Alt Phone", "Area", "Loan Amount", "Interest", "Disbursed", "Mode", "Period", "Installment", "Total Due", "Loan Date", "First Collection", "End Date", "Paid", "Balance", "Reference", "Notes"];
+    var head = ["Account", "Loan ID", "Shop", "Name", "Relation", "Father/Husband", "Phone", "Alt Phone", "Area", "Loan Amount", "Interest", "Disbursed", "Mode", "Period", "Installment", "Total Due", "Loan Date", "First Collection", "End Date", "Paid", "Balance", "Reference", "Notes"];
     var lines = [head.map(csvCell).join(",")];
     customers.slice().sort(function (a, b) { return (parseInt(a.loanId, 10) || 0) - (parseInt(b.loanId, 10) || 0); }).forEach(function (c) {
-      lines.push([acct === "aa" ? "AA" : "Venus", c.loanId, c.name, (RELS[c.rel] || "S/o"), c.fatherName, c.phone, c.altPhone, c.area, c.loanAmount, c.interest, c.disbursed, c.scheme, (c.scheme === "daily" ? count(c) + " days" : c.weeks + " weeks"), c.installment, c.totalDue,
+      lines.push([acct === "aa" ? "AA" : "Venus", c.loanId, c.shop || "", c.name, (RELS[c.rel] || "S/o"), c.fatherName, c.phone, c.altPhone, c.area, c.loanAmount, c.interest, c.disbursed, c.scheme, (c.scheme === "daily" ? count(c) + " days" : c.weeks + " weeks"), c.installment, c.totalDue,
         c.loanDate, c.firstDate, c.endDate, sum(c), pendingOf(c), c.reference, c.notes].map(csvCell).join(","));
     });
     saveFile("my-finance-" + acct + "-customers-" + today() + ".csv", "﻿" + lines.join("\r\n"), "text/csv");

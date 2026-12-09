@@ -1209,7 +1209,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   }
 
   /* navigation */
-  var capBack = null;
+  var capBack = null, listBack = null;
   function show(v) {
     if (VIEWS.indexOf(v) < 0) v = "dashboard";
     if (v === "customer" && !byId(selectedId)) v = "list";
@@ -1229,6 +1229,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     window.scrollTo(0, 0);
     if (v === "capital" && capBack != null) { window.scrollTo(0, capBack); capBack = null; }
     else if (v !== "collection") capBack = null;
+    if (v === "list" && listBack != null) { window.scrollTo(0, listBack); listBack = null; }
+    else if (v !== "customer" && v !== "add") listBack = null;
   }
   function go(v) { if (location.hash === "#" + v) show(v); else location.hash = v; }
   window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
@@ -1250,6 +1252,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
 
   /* actions */
   function openCustomer(id, info) {
+    if (cur === "list") listBack = window.scrollY;
     selectedId = id; infoOpen = !!info; collectOpen = false; confirmId = null; go("customer");
   }
   document.addEventListener("click", function (e) {
@@ -1454,6 +1457,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     idTouched = false; syncId(); calc(); setFormMode();
   }
   function startEdit(c) {
+    if (cur === "list") listBack = window.scrollY;
     editingId = c.id; idTouched = true;
     $("#f-id").value = c.loanId || ""; $("#f-shop").value = c.shop || ""; $("#f-name").value = c.name || ""; $("#f-father").value = c.fatherName || ""; $("#f-rel").value = c.rel || "so";
     $("#f-phone").value = c.phone || ""; $("#f-alt").value = c.altPhone || ""; $("#f-area").value = c.area || ""; $("#f-loan").value = c.loanAmount || "";

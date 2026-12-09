@@ -221,6 +221,7 @@ main { padding-block: 16px 40px; }
 .wday h3 span { font-size: 13px; font-weight: 500; color: var(--muted); }
 .wrow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .wrow .wn small { display: block; color: var(--muted); font-size: 12px; }
+.nw { white-space: nowrap; }
 .wnone { margin: 0; color: var(--muted); font-size: 13px; }
 .sum3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .sum3 div { background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; min-width: 0; }
@@ -814,7 +815,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var c = byId(selectedId);
     if (!c) { $("#detail").innerHTML = ""; return; }
     var done = isDone(c), nd = nextDue(c), pl = function (n) { return n + (c.scheme === "daily" ? (n === 1 ? " day" : " days") : (n === 1 ? " week" : " weeks")); };
-    var who = [c.fatherName ? esc(relOf(c)) : "", esc(c.area || ""), esc([c.phone, c.altPhone].filter(Boolean).join(" / "))].filter(Boolean).join(" · ");
+    var who = [c.fatherName ? esc(relOf(c)) : "", esc(c.area || ""), [c.phone, c.altPhone].filter(Boolean).map(function (x) { return '<span class="nw">' + esc(x) + "</span>"; }).join(" / ")].filter(Boolean).join(" · ");
     var h = '<div class="head2"><p class="lid">Loan ID: ' + esc(c.loanId || "") + "</p>" +
       '<span class="pill ' + (done ? "done" : "due") + '">' + (done ? "Completed" : "Balance due") + "</span></div><h2 class=\"dname\">" + esc(ttl(c)) + "</h2>" +
       (c.shop ? '<p class="meta">Customer: ' + esc(c.name) + "</p>" : "") +

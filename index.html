@@ -1501,14 +1501,23 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       reference: $("#f-ref").value.trim(), dmode: $("#f-dmode").value,
       notes: $("#f-notes").value.trim()
     };
+    var sibs = [], sibPatch = null, orig0 = editingId ? byId(editingId) : null;
+    if (orig0) {
+      var ph10 = function (x) { return String(x || "").replace(/\D/g, "").slice(-10); }, nm = function (x) { return String(x || "").trim().toLowerCase(); };
+      if (ph10(orig0.phone).length >= 6) sibs = customers.filter(function (c) { return c.id !== orig0.id && ph10(c.phone) === ph10(orig0.phone) && nm(c.name) === nm(orig0.name); });
+      sibPatch = {};
+      ["name", "shop", "fatherName", "rel", "phone", "altPhone", "area"].forEach(function (k) { if (String(doc[k] || "") !== String(orig0[k] || (k === "rel" ? "so" : ""))) sibPatch[k] = doc[k]; });
+      if (!Object.keys(sibPatch).length) sibs = [];
+      if (sibs.length && !window.confirm(name + "-க்கு இன்னும் " + sibs.length + " loan உள்ளது (Loan " + sibs.map(function (c) { return c.loanId; }).join(", ") + ").\nஇந்த மாற்றங்களை அதிலும் செய்யவா?\n\nOK = எல்லாத்திலும்   Cancel = இதுல மட்டும்")) sibs = [];
+    }
     var btn = $("#add-btn"); btn.disabled = true;
     var wasEditing = editingId;
     if (!wasEditing) doc.acct = acct;
     var job;
-    if (wasEditing) job = col.doc(wasEditing).update(doc);
+    if (wasEditing) { job = col.doc(wasEditing).update(doc); sibs.forEach(function (c) { col.doc(c.id).update(sibPatch); }); }
     else { doc.paid = {}; doc.createdAt = Date.now(); job = col.add(doc); }
     job.then(function () {
-      toast(name + (wasEditing ? " updated." : " added."));
+      toast(name + (wasEditing ? " updated" + (sibs.length ? " (" + (sibs.length + 1) + " loans)." : ".") : " added."));
       editingId = null; resetForm();
       if (wasEditing) go("customer"); else go("list");
     }).catch(writeError).then(function () { btn.disabled = false; });

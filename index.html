@@ -1042,23 +1042,24 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     el.innerHTML = h;
   }
 
+  var profOpen = null;
   var KEY_RES = "mf.reserve";
   function getReserve() { try { return +localStorage.getItem(KEY_RES) || 0; } catch (e) { return 0; } }
   function renderProfit() {
     var el = $("#profit");
     if (!el) return;
     var m = {};
-    function mm(k) { return m[k] || (m[k] = { coll: 0, prof: 0, took: 0 }); }
+    function mm(k) { return m[k] || (m[k] = { coll: 0, prof: 0, took: 0, by: {} }); }
     customers.forEach(function (c) {
       var rate = (+c.loanAmount || 0) > 0 ? (+c.interest || 0) / (+c.loanAmount) : 0;
       Object.keys(c.paid || {}).forEach(function (d) {
         var e = c.paid[d] || {}, v = (+e.cash || 0) + (+e.upi || 0);
-        if (v > 0) { var r = mm(d.slice(0, 7)); r.coll += v; r.prof += v * rate; }
+        if (v > 0) { var r = mm(d.slice(0, 7)); r.coll += v; r.prof += v * rate; var b = r.by[c.id] || (r.by[c.id] = { c: c, coll: 0, prof: 0, n: 0 }); b.coll += v; b.prof += v * rate; b.n++; }
       });
     });
     capital.forEach(function (x) { if (x.type === "profit") mm(String(x.date || "").slice(0, 7)).took += +x.amount || 0; });
     var keys = Object.keys(m).sort().reverse();
-    var cur0 = today().slice(0, 7), c0 = m[cur0] || { coll: 0, prof: 0, took: 0 };
+    var cur0 = today().slice(0, 7), c0 = m[cur0] || { coll: 0, prof: 0, took: 0, by: {} };
     var cash = cashInHand(), res = getReserve(), allP = 0, allT = 0;
     keys.forEach(function (k) { allP += m[k].prof; allT += m[k].took; });
     var h = '<div class="sum3"><div><p class="k">இந்த மாதம் லாபம்</p><p class="v good">' + esc(inr(Math.round(c0.prof))) + '</p></div><div><p class="k">எடுத்தது</p><p class="v">' + esc(inr(c0.took)) + '</p></div><div><p class="k">மீதி</p><p class="v">' + esc(inr(Math.round(c0.prof - c0.took))) + "</p></div></div>";
@@ -1070,10 +1071,17 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     h += '<div class="ptable pf" style="margin-top:14px"><div class="prow phead pfrow"><span>Month</span><span>Collected</span><span>Profit</span><span>Taken</span></div>';
     keys.forEach(function (k) {
       var r = m[k], y = k.slice(0, 4), mo = +k.slice(5, 7);
-      h += '<div class="prow pfrow"><span>' + MON[mo - 1] + " " + y + "</span><span>" + esc(inr(r.coll)) + "</span><span>" + esc(inr(Math.round(r.prof))) + "</span><span>" + esc(inr(r.took)) + "</span></div>";
+      var open = profOpen === k;
+      h += '<div class="prow pfrow rtap' + (open ? " ropen" : "") + '" data-pmonth="' + k + '"><span>' + (open ? "▾ " : "▸ ") + MON[mo - 1] + " " + y + "</span><span>" + esc(inr(r.coll)) + "</span><span>" + esc(inr(Math.round(r.prof))) + "</span><span>" + esc(inr(r.took)) + "</span></div>";
+      if (open) {
+        var arr = Object.keys(r.by).map(function (id) { return r.by[id]; }).sort(function (a, b2) { return b2.coll - a.coll; });
+        h += '<div class="rdetail">' + (arr.length ? arr.map(function (x) {
+          return '<div class="rcust" data-open="' + esc(x.c.id) + '"><div><b>' + esc(x.c.loanId || "") + " · " + esc(ttl(x.c)) + "</b><small>" + x.n + " தவணை வசூல்</small></div><div class=\"ramt\"><b>" + esc(inr(x.coll)) + "</b><small>Profit " + esc(inr(Math.round(x.prof))) + "</small></div></div>";
+        }).join("") : '<p class="hint">இந்த மாதம் வசூல் இல்லை (Profit மட்டும் எடுத்தது).</p>') + "</div>";
+      }
     });
     h += '<div class="prow phead pfrow"><span>Total</span><span></span><span>' + esc(inr(Math.round(allP))) + "</span><span>" + esc(inr(allT)) + "</span></div></div>";
-    h += '<p class="hint">Profit = வசூலான தொகையில் வட்டி பங்கு (₹10,000 loan, ₹1,000 வட்டி → ஒவ்வொரு ₹100 வசூலிலும் ₹10 லாபம்). Profit எடுக்க Capital tab-இல் "Profit எடுத்தது" தேர்வு செய்யுங்க, இது Capital-ஐ குறைக்காது.</p>';
+    h += '<p class="hint">Profit = வசூலான தொகையில் வட்டி பங்கு (₹10,000 loan, ₹1,000 வட்டி → ஒவ்வொரு ₹100 வசூலிலும் ₹10 லாபம்). மாதத்தை தொட்டா அந்த மாத customer விவரம் தெரியும். Profit எடுக்க Capital tab-இல் "Profit எடுத்தது" தேர்வு செய்யுங்க, இது Capital-ஐ குறைக்காது.</p>';
     el.innerHTML = h; bindReserve();
   }
   function bindReserve() {
@@ -1332,6 +1340,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (tmx) { cquery = ""; if ($("#csearch")) $("#csearch").value = ""; setCDate(tomorrow()); go("collection"); return; }
       var lf = e.target.closest("[data-lf]");
       if (lf) { listFilter = lf.getAttribute("data-lf"); query = ""; $("#search").value = ""; if (cur === "list") renderList(); else go("list"); return; }
+      var pm = e.target.closest("[data-pmonth]");
+      if (pm) { var pk = pm.getAttribute("data-pmonth"); profOpen = profOpen === pk ? null : pk; renderProfit(); return; }
       var mr = e.target.closest("[data-month]");
       if (mr) { var mk = mr.getAttribute("data-month"); repOpen = repOpen === mk ? null : mk; renderReport(); return; }
       var o = e.target.closest("[data-open]");

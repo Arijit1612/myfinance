@@ -127,6 +127,7 @@ main { padding-block: 16px 40px; }
 .tile .v.good { color: var(--good); }
 .tile .v.warn { color: var(--warn); }
 
+.warnbox { border-color: var(--warn) !important; }
 .notice {
   margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 14px;
   color: var(--muted); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
@@ -313,6 +314,8 @@ main { padding-block: 16px 40px; }
 .rcust small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .rcust .ramt { text-align: right; flex: none; }
 .rrow { grid-template-columns: 1.3fr 0.7fr 1.2fr 1.2fr; }
+.pfrow { grid-template-columns: 1.05fr 1.15fr 1fr 0.9fr; gap: 4px; }
+.pfrow span { white-space: nowrap; overflow-wrap: normal; padding: 9px 5px; font-size: 12.5px; }
 .prow.phead span { font-weight: 600; background: var(--card); }
 
 /* backup */
@@ -348,6 +351,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       <button class="tab" role="tab" id="tab-collection" data-view="collection" aria-selected="false">Collection Entry</button>
       <button class="tab" role="tab" id="tab-list" data-view="list" aria-selected="false">Customer List</button>
       <button class="tab" role="tab" id="tab-pending" data-view="pending" aria-selected="false">Pending List</button>
+      <button class="tab" role="tab" id="tab-profit" data-view="profit" aria-selected="false">Profit</button>
       <button class="tab" role="tab" id="tab-report" data-view="report" aria-selected="false">Monthly Report</button>
       <button class="tab" role="tab" id="tab-capital" data-view="capital" aria-selected="false">Cash Book</button>
     </nav>
@@ -541,7 +545,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       </div>
       <div class="field">
         <label for="cap-type">Type</label>
-        <select id="cap-type"><option value="add">Capital சேர்த்தது (Add)</option><option value="withdraw">Capital எடுத்தது (Withdraw)</option></select>
+        <select id="cap-type"><option value="add">Capital சேர்த்தது (Add)</option><option value="withdraw">Capital எடுத்தது (Withdraw)</option><option value="profit">Profit எடுத்தது (Profit Withdraw)</option></select>
       </div>
       <div class="field">
         <label for="cap-mode">Cash / Bank</label>
@@ -567,6 +571,14 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       <div class="lhead"><h2>Pending List</h2><span class="count" id="pcount"></span></div>
       <p class="helper">தவணை தேதி தாண்டியும் கட்டாத customers.</p>
       <div id="pending"></div>
+    </div>
+  </section>
+
+  <section id="view-profit" aria-labelledby="tab-profit" hidden>
+    <div class="formcard">
+      <div class="lhead"><h2>Profit</h2></div>
+      <p class="helper">வசூலான தவணையில் இருந்து வந்த வட்டி (லாபம்) மாதம் வாரியா.</p>
+      <div id="profit"></div>
     </div>
   </section>
 
@@ -608,8 +620,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); };
-  var VIEWS = ["dashboard", "collection", "add", "list", "capital", "pending", "report", "customer"];
-  var SECTION = { dashboard: "dashboard", collection: "collection", add: "add", list: "list", capital: "capital", pending: "pending", report: "report", customer: "detail" };
+  var VIEWS = ["dashboard", "collection", "add", "list", "capital", "pending", "report", "profit", "customer"];
+  var SECTION = { dashboard: "dashboard", collection: "collection", add: "add", list: "list", capital: "capital", pending: "pending", report: "report", profit: "profit", customer: "detail" };
   var inr = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
   var pad = function (n) { return String(n).padStart(2, "0"); };
   var dstr = function (d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
@@ -725,7 +737,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       ["Profit Earned · Completed Loans", inr(s.profitDone), s.profitDone > 0 ? "good" : ""],
       ["Expected Profit · Active Loans", inr(s.profitExp), ""],
       ["Capital Invested", inr(capNet()), ""],
-      ["Cash in Hand", inr(cashInHand()), cashInHand() < 0 ? "warn" : ""]
+      ["Cash in Hand", inr(cashInHand()), cashInHand() < 0 || (getReserve() > 0 && cashInHand() < getReserve()) ? "warn" : ""]
     ];
     $("#tiles").innerHTML = tiles.map(function (t) {
       var tm = t[3] === "tm", f = t[0] === "Total Customers" ? "all" : t[0] === "Active Customers" ? "active" : t[0] === "Completed Customers" ? "done" : "";
@@ -848,16 +860,17 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
 
   function capNet() {
     var t = 0;
-    capital.forEach(function (x) { t += (x.type === "withdraw" ? -1 : 1) * (+x.amount || 0); });
+    capital.forEach(function (x) { if (x.type === "profit") return; t += (x.type === "withdraw" ? -1 : 1) * (+x.amount || 0); });
     return t;
   }
   function cashInHand() {
     var coll = 0, given = 0;
     customers.forEach(function (c) { coll += sum(c); given += +c.disbursed || 0; });
-    return capNet() + coll - given;
+    var pt = 0; capital.forEach(function (x) { if (x.type === "profit") pt += +x.amount || 0; });
+    return capNet() + coll - given - pt;
   }
   /* tab order */
-  var TAB_DEFAULT = ["dashboard", "add", "collection", "list", "pending", "report", "capital"];
+  var TAB_DEFAULT = ["dashboard", "add", "collection", "list", "pending", "profit", "report", "capital"];
   var KEY_TABS = "mf.tabs";
   function tabOrder() {
     try {
@@ -897,7 +910,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     function dd(d) { return days[d] || (days[d] = { d: d, cap: [], wd: [], loans: [], cc: 0, cu: 0, n: 0, inC: 0, inB: 0, outC: 0, outB: 0 }); }
     capital.forEach(function (x) {
       var o = dd(x.date || "0000-00-00"), v = +x.amount || 0, bk = x.mode === "bank";
-      if (x.type === "withdraw") { o.wd.push(x); if (bk) o.outB += v; else o.outC += v; } else { o.cap.push(x); if (bk) o.inB += v; else o.inC += v; }
+      if (x.type === "withdraw" || x.type === "profit") { o.wd.push(x); if (bk) o.outB += v; else o.outC += v; } else { o.cap.push(x); if (bk) o.inB += v; else o.inC += v; }
     });
     customers.forEach(function (c) {
       var g = +c.disbursed || 0;
@@ -924,7 +937,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       o.cap.forEach(function (x) { var bk = x.mode === "bank", v = +x.amount || 0; L += row("Capital" + (x.note ? " · " + esc(x.note) : ""), bk ? 0 : v, bk ? v : 0) + btns(x); });
       if (o.n) L += row("Collection ›<small>" + o.n + " பேர்</small>", o.cc, o.cu, ' data-cday="' + esc(o.d) + '"', "cday");
       o.loans.forEach(function (c) { var bk = c.dmode === "bank", v = +c.disbursed || 0; R += row(esc(ttl(c)) + "<small>Loan ID: " + esc(c.loanId || "") + "</small>", bk ? 0 : v, bk ? v : 0); });
-      o.wd.forEach(function (x) { var bk = x.mode === "bank", v = +x.amount || 0; R += row("Withdraw" + (x.note ? " · " + esc(x.note) : ""), bk ? 0 : v, bk ? v : 0) + btns(x); });
+      o.wd.forEach(function (x) { var bk = x.mode === "bank", v = +x.amount || 0; R += row((x.type === "profit" ? "Profit" : "Withdraw") + (x.note ? " · " + esc(x.note) : ""), bk ? 0 : v, bk ? v : 0) + btns(x); });
       R += row("Closing", o.cC, o.cB, "", "cls");
       var tC = o.cC + o.outC, tB = o.cB + o.outB;
       var tot = '<div class="tr ttr"><span></span><b>' + m(tC) + "</b>" + (sb ? "<b>" + m(tB) + "</b>" : "") + "</div>";
@@ -956,7 +969,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     if (eb) {
       var x = capital.filter(function (y) { return y.id === eb.getAttribute("data-capedit"); })[0]; if (!x) return;
       capEdit = x.id; capConfirm = null;
-      $("#cap-amt").value = x.amount; $("#cap-type").value = x.type === "withdraw" ? "withdraw" : "add"; $("#cap-date").value = x.date || today(); $("#cap-mode").value = x.mode === "bank" ? "bank" : "cash"; $("#cap-note").value = x.note || "";
+      $("#cap-amt").value = x.amount; $("#cap-type").value = x.type === "withdraw" ? "withdraw" : x.type === "profit" ? "profit" : "add"; $("#cap-date").value = x.date || today(); $("#cap-mode").value = x.mode === "bank" ? "bank" : "cash"; $("#cap-note").value = x.note || "";
       $("#cap-save").textContent = "Update Capital"; $("#cap-cancel").hidden = false; renderCapital();
       $("#cap-amt").scrollIntoView({ block: "center" }); $("#cap-amt").focus();
       return;
@@ -1029,8 +1042,47 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     el.innerHTML = h;
   }
 
+  var KEY_RES = "mf.reserve";
+  function getReserve() { try { return +localStorage.getItem(KEY_RES) || 0; } catch (e) { return 0; } }
+  function renderProfit() {
+    var el = $("#profit");
+    if (!el) return;
+    var m = {};
+    function mm(k) { return m[k] || (m[k] = { coll: 0, prof: 0, took: 0 }); }
+    customers.forEach(function (c) {
+      var rate = (+c.loanAmount || 0) > 0 ? (+c.interest || 0) / (+c.loanAmount) : 0;
+      Object.keys(c.paid || {}).forEach(function (d) {
+        var e = c.paid[d] || {}, v = (+e.cash || 0) + (+e.upi || 0);
+        if (v > 0) { var r = mm(d.slice(0, 7)); r.coll += v; r.prof += v * rate; }
+      });
+    });
+    capital.forEach(function (x) { if (x.type === "profit") mm(String(x.date || "").slice(0, 7)).took += +x.amount || 0; });
+    var keys = Object.keys(m).sort().reverse();
+    var cur0 = today().slice(0, 7), c0 = m[cur0] || { coll: 0, prof: 0, took: 0 };
+    var cash = cashInHand(), res = getReserve(), allP = 0, allT = 0;
+    keys.forEach(function (k) { allP += m[k].prof; allT += m[k].took; });
+    var h = '<div class="sum3"><div><p class="k">இந்த மாதம் லாபம்</p><p class="v good">' + esc(inr(Math.round(c0.prof))) + '</p></div><div><p class="k">எடுத்தது</p><p class="v">' + esc(inr(c0.took)) + '</p></div><div><p class="k">மீதி</p><p class="v">' + esc(inr(Math.round(c0.prof - c0.took))) + "</p></div></div>";
+    h += '<div class="field" style="margin-top:14px"><label for="reserve">Reserve (கையில் குறைந்தபட்சம் இருக்க வேண்டிய பணம்)</label><input type="number" inputmode="numeric" id="reserve" placeholder="உதா: 50000" value="' + (res || "") + '"></div>';
+    if (res > 0) h += cash < res
+      ? '<div class="notice warnbox"><p><b>⚠ Cash in Hand ' + esc(inr(cash)) + ' — Reserve ' + esc(inr(res)) + '-க்கு கீழே.</b> இப்போ Profit எடுக்க வேண்டாம், renewal-க்கு பணம் தேவை.</p></div>'
+      : '<div class="notice"><p>✓ Cash in Hand ' + esc(inr(cash)) + ' — Reserve ' + esc(inr(res)) + '-ஐ விட அதிகம். Profit எடுக்கக்கூடியது: ' + esc(inr(cash - res)) + "</p></div>";
+    if (!keys.length) { el.innerHTML = h + '<div class="notice"><p>வசூல் இன்னும் இல்லை.</p></div>'; bindReserve(); return; }
+    h += '<div class="ptable pf" style="margin-top:14px"><div class="prow phead pfrow"><span>Month</span><span>Collected</span><span>Profit</span><span>Taken</span></div>';
+    keys.forEach(function (k) {
+      var r = m[k], y = k.slice(0, 4), mo = +k.slice(5, 7);
+      h += '<div class="prow pfrow"><span>' + MON[mo - 1] + " " + y + "</span><span>" + esc(inr(r.coll)) + "</span><span>" + esc(inr(Math.round(r.prof))) + "</span><span>" + esc(inr(r.took)) + "</span></div>";
+    });
+    h += '<div class="prow phead pfrow"><span>Total</span><span></span><span>' + esc(inr(Math.round(allP))) + "</span><span>" + esc(inr(allT)) + "</span></div></div>";
+    h += '<p class="hint">Profit = வசூலான தொகையில் வட்டி பங்கு (₹10,000 loan, ₹1,000 வட்டி → ஒவ்வொரு ₹100 வசூலிலும் ₹10 லாபம்). Profit எடுக்க Capital tab-இல் "Profit எடுத்தது" தேர்வு செய்யுங்க, இது Capital-ஐ குறைக்காது.</p>';
+    el.innerHTML = h; bindReserve();
+  }
+  function bindReserve() {
+    var r = $("#reserve");
+    if (r) r.addEventListener("change", function () { try { localStorage.setItem(KEY_RES, String(Math.max(0, Math.round(+r.value || 0)))); } catch (e) {} renderProfit(); });
+  }
+
   function renderAll() {
-    renderDashboard(); renderList(); renderCollection(); renderReport(); renderPending(); renderCapital();
+    renderDashboard(); renderList(); renderCollection(); renderReport(); renderProfit(); renderPending(); renderCapital();
     if (cur === "customer") {
       if (!byId(selectedId)) { selectedId = null; go("list"); return; }
       renderDetail();
@@ -1217,12 +1269,13 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     cur = v;
     VIEWS.forEach(function (n) { $("#view-" + SECTION[n]).hidden = n !== v; });
     var tab = v === "customer" ? "list" : v;
-    ["dashboard", "collection", "add", "list", "capital", "pending", "report"].forEach(function (n) { $("#tab-" + n).setAttribute("aria-selected", n === tab ? "true" : "false"); });
+    ["dashboard", "collection", "add", "list", "capital", "pending", "report", "profit"].forEach(function (n) { $("#tab-" + n).setAttribute("aria-selected", n === tab ? "true" : "false"); });
     var tel = $("#tab-" + tab), nav = $(".tabs");
     if (tel && nav) nav.scrollLeft = Math.max(0, tel.offsetLeft - nav.offsetLeft - (nav.clientWidth - tel.offsetWidth) / 2);
     if (v === "dashboard") renderDashboard();
     if (v === "list") renderList();
     if (v === "report") renderReport();
+    if (v === "profit") renderProfit();
     if (v === "pending") renderPending();
     if (v === "capital") { $("#cap-date").max = today(); if (!$("#cap-date").value) $("#cap-date").value = today(); renderCapital(); }
     if (v === "customer") renderDetail();

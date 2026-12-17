@@ -214,12 +214,14 @@ main { padding-block: 16px 40px; }
 .daterow { display: flex; gap: 8px; align-items: stretch; }
 .daterow input { flex: 1 1 auto; }
 .sum { display: grid; gap: 10px; }
-.ctabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.ctabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
 .ctabs button { padding: 11px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--fg); font-size: 15px; cursor: pointer; font-family: inherit; }
 .ctabs button.on { background: var(--tab-on); border-color: var(--accent); color: #fff; }
 .wday { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; background: var(--field); }
 .wday h3 { margin: 0 0 6px; font-size: 15px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .wday h3 span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.wr { display: grid; justify-items: end; align-content: start; gap: 3px; white-space: nowrap; }
+.dleft { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
 .wrow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .wrow .wn small { display: block; color: var(--muted); font-size: 12px; }
 .nw { white-space: nowrap; }
@@ -406,6 +408,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         <button type="button" data-ctab="due" class="on">Due list</button>
         <button type="button" data-ctab="got">Collected</button>
         <button type="button" data-ctab="week">Week Plan</button>
+        <button type="button" data-ctab="end">Renewal</button>
       </div>
       <div class="sum" id="csum"></div>
       <div class="field">
@@ -1189,7 +1192,28 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         }).join("") : '<p class="wnone">யாரும் இல்லை</p>') + "</div>";
     }).join("");
   }
+  function renderEnding() {
+    $("#ctabs").querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-ctab") === "end"); });
+    $("#csearch").parentNode.hidden = true;
+    var t0 = today(), step = function (c) { return c.scheme === "daily" ? 1 : 7; };
+    var lim = addDays(t0, 14);
+    var dl = function (a, b) { var x = parts(a), y = parts(b), n = Math.round((Date.UTC(x[0], x[1] - 1, x[2]) - Date.UTC(y[0], y[1] - 1, y[2])) / 86400000); var pl = function (k, w) { return k + " " + w + (k === 1 ? "" : "s"); }; return n < 0 ? pl(-n, "day") + " overdue" : n === 0 ? "Today" : pl(n, "day") + " left"; };
+    var rows = customers.map(function (c) {
+      return { c: c, rem: count(c) - paidCount(c), last: addDays(c.firstDate || c.endDate, step(c) * Math.max(count(c) - 1, 0)) };
+    }).filter(function (r) { return !isDone(r.c) && r.last <= lim; }).sort(function (a, b) { return a.last < b.last ? -1 : a.last > b.last ? 1 : 0; });
+    var G = [["Closing in 1-7 days", addDays(t0, 7)], ["Closing in 8-14 days", lim]], grand = rows.reduce(function (a, r) { return a + pendingOf(r.c); }, 0);
+    $("#csum").innerHTML = '<div class="sum3"><div style="grid-column: 1 / -1"><p class="k">Renewal · Next 14 days · ' + rows.length + (rows.length === 1 ? ' loan' : ' loans') + ' · Balance to collect</p><p class="v good">' + inr(grand) + "</p></div></div>";
+    if (!rows.length) { $("#clist").innerHTML = '<p class="wnone">No loans closing soon</p>'; return; }
+    $("#clist").innerHTML = G.map(function (g, gi) {
+      var lo = gi ? G[gi - 1][1] : "", grp = rows.filter(function (r) { return r.last <= g[1] && (!lo || r.last > lo); });
+      if (!grp.length) return "";
+      return '<div class="wday"><h3>' + g[0] + "<span>" + inr(grp.reduce(function (a, r) { return a + pendingOf(r.c); }, 0)) + " · " + grp.length + (grp.length === 1 ? " customer" : " customers") + "</span></h3>" + grp.map(function (r) {
+        return '<div class="wrow"><span class="wn">' + esc(ttl(r.c)) + "<small>" + (r.c.shop ? esc(r.c.name) + " · " : "") + "Loan ID: " + esc(r.c.loanId || "") + (r.c.area ? " · " + esc(r.c.area) : "") + "<br>" + r.rem + (r.rem === 1 ? " installment" : " installments") + " left · Ends " + esc(dmyS(r.last)) + "</small></span><span class=\"wr\"><b>" + inr(pendingOf(r.c)) + "</b><em class=\"dleft\">" + dl(r.last, t0) + "</em></span></div>";
+      }).join("") + "</div>";
+    }).join("");
+  }
   function renderCollection() {
+    if (ctab === "end") { renderEnding(); return; }
     if (ctab === "week") { renderWeek(); return; }
     $("#csearch").parentNode.hidden = false;
     var t = cdate, q = cquery.trim().toLowerCase(), future = t > today();

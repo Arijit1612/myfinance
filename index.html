@@ -673,6 +673,12 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   function paidOn(c, d) { var e = (c.paid || {})[d] || {}; return { cash: +e.cash || 0, upi: +e.upi || 0 }; }
   function pendingOf(c) { return Math.max((+c.totalDue || 0) - sum(c), 0); }
   function isDone(c) { return pendingOf(c) <= 0; }
+  function doneOn(c) {
+    if (!isDone(c)) return "";
+    var ds = Object.keys(c.paid || {}).sort(), run = 0, td = +c.totalDue || 0;
+    for (var i = 0; i < ds.length; i++) { var e = c.paid[ds[i]] || {}; run += (+e.cash || 0) + (+e.upi || 0); if (run >= td) return ds[i]; }
+    return ds.length ? ds[ds.length - 1] : "";
+  }
   function count(c) { return c.scheme === "daily" ? (+c.days || (+c.weeks || 0) * 7) : (+c.weeks || 0); }
   function paidCount(c) {
     var n = count(c);
@@ -1225,7 +1231,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       if (se) due = se.amt;
       var ec = se ? null : earlyCredit(c, t);
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
-      var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || (t < today() && schedIdx(c, t) >= 0));
+      var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || (t < today() && schedIdx(c, t) >= 0)) && !(isDone(c) && doneOn(c) && doneOn(c) < t);
       if (!listed && tot > 0) due = tot;
       var match = !q || [c.name, c.shop, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       if (gotTab) {

@@ -685,9 +685,27 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     if (isDone(c)) return n;
     return Math.min(n, Math.floor(sum(c) / (+c.installment || 1)));
   }
+  /* split every payment over installments: a payment made on an installment's own due date pays that installment first; the rest pays the oldest unpaid ones */
+  function alloc(c) {
+    var inst = +c.installment || 0, step = c.scheme === "daily" ? 1 : 7, n = count(c), td = +c.totalDue || 0;
+    if (!inst || !c.firstDate || n <= 0) return null;
+    var need = [], rem = [], cov = [], k;
+    for (k = 0; k < n; k++) { var nd0 = Math.max(0, Math.min(inst, td - k * inst)); need.push(nd0); rem.push(nd0); cov.push([]); }
+    Object.keys(c.paid || {}).sort().forEach(function (d) {
+      var e = c.paid[d], a = (+e.cash || 0) + (+e.upi || 0), take;
+      if (a <= 0) return;
+      if (isDueToday(c, d)) {
+        var k0 = schedIdx(c, d);
+        if (k0 >= 0 && rem[k0] > 0) { take = Math.min(a, rem[k0]); rem[k0] -= take; cov[k0].push({ d: d, a: take }); a -= take; }
+      }
+      for (k = 0; k < n && a > 0; k++) if (rem[k] > 0) { take = Math.min(a, rem[k]); rem[k] -= take; cov[k].push({ d: d, a: take }); a -= take; }
+    });
+    return { need: need, rem: rem, cov: cov, step: step, due: function (i) { return addDays(c.firstDate, step * i); } };
+  }
   function nextDue(c) {
     if (isDone(c)) return { text: "Completed", cls: "good" };
-    var inst = +c.installment || 1, k = Math.floor(sum(c) / inst);
+    var inst = +c.installment || 1, k = Math.floor(sum(c) / inst), A = alloc(c);
+    if (A) { for (var q = 0; q < A.rem.length; q++) if (A.rem[q] > 0) { k = q; break; } }
     if (!c.firstDate || k >= count(c)) return { text: dmy(c.endDate), cls: "" };
     var d = addDays(c.firstDate, c.scheme === "daily" ? k : 7 * k);
     return d < today() ? { text: dmy(d) + " (overdue)", cls: "warn" } : { text: dmy(d), cls: "" };
@@ -804,26 +822,40 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var inst = +c.installment || 0, step = c.scheme === "daily" ? 1 : 7, n = count(c);
     function gap(a, b) { var x = parts(a), y = parts(b); return Math.round((Date.UTC(y[0], y[1] - 1, y[2]) - Date.UTC(x[0], x[1] - 1, x[2])) / 86400000); }
     function sd(x) { var q = parts(x); return pad(q[2]) + "/" + pad(q[1]) + "/" + String(q[0]).slice(2); }
-    var run = 0, recs = [], anyLate = false;
+    function dtxt(k) { return k + (k === 1 ? " day" : " days"); }
+    var run = 0, pays = [], rows = [], anyLate = false, A = alloc(c);
     days.forEach(function (d, i) {
-      var e = c.paid[d], a = (+e.cash || 0) + (+e.upi || 0), before = run, due = null, late = 0, early = 0;
+      var e = c.paid[d], a = (+e.cash || 0) + (+e.upi || 0), before = run, due = null, late = 0, early = 0, sec = [];
       run += a;
       if (inst > 0 && c.firstDate && n > 0) {
         var k = Math.min(n - 1, Math.floor(before / inst));
+        if (A) {
+          var ks = [];
+          A.cov.forEach(function (cl, ci) { cl.forEach(function (x) { if (x.d === d) ks.push(ci); }); });
+          if (ks.length) {
+            k = ks[0]; ks.forEach(function (ci) { if (A.due(ci) === d) k = ci; });
+            sec = ks.filter(function (ci) { return ci !== k && A.due(ci) < d && A.rem[ci] === 0; });
+          }
+        }
         due = addDays(c.firstDate, step * k);
         late = Math.max(0, gap(due, d)); early = Math.max(0, gap(d, due));
         if (late > 0 || early > 0) anyLate = true;
       }
-      recs.push({ i: i + 1, d: d, a: a, run: run, due: due, late: late, early: early });
+      pays.push({ i: i + 1, d: d, a: a, run: run });
+      rows.push({ due: due, d: d, a: a, run: run, late: late, early: early });
+      sec.forEach(function (ci) { var sdue = A.due(ci); rows.push({ due: sdue, pend: 1, late: Math.max(0, gap(sdue, d)) }); anyLate = true; });
     });
+    if (A) for (var pk = 0; pk < A.rem.length; pk++) if (A.rem[pk] > 0 && A.due(pk) < today()) { rows.push({ due: A.due(pk), pend: 2, a: A.rem[pk], late: Math.max(0, gap(A.due(pk), today())) }); anyLate = true; }
     if (!anyLate) {
       h += '<div class="ptable"><div class="prow phead"><span>S.No</span><span>Date</span><span>EMI</span><span>Total Repaid</span></div>';
-      recs.forEach(function (r) { h += '<div class="prow"><span>' + r.i + "</span><span>" + fmtD(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + "</span></div>"; });
+      pays.forEach(function (r) { h += '<div class="prow"><span>' + r.i + "</span><span>" + fmtD(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + "</span></div>"; });
       return h + "</div>";
     }
+    rows.sort(function (x, y) { var a1 = x.due || "9999", b1 = y.due || "9999"; return a1 < b1 ? -1 : a1 > b1 ? 1 : 0; });
     h += '<div class="ptable six"><div class="prow phead"><span>S.No</span><span>Due Date</span><span>Collection Date</span><span>EMI</span><span>Total Repaid</span><span>Delay Days</span></div>';
-    recs.forEach(function (r) {
-      h += '<div class="prow"><span>' + r.i + "</span><span>" + (r.due ? sd(r.due) : "—") + "</span><span>" + sd(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + '</span><span class="' + (r.late ? "lt" : r.early ? "er" : "") + '">' + (r.late ? r.late + (r.late === 1 ? " day" : " days") : r.early ? r.early + (r.early === 1 ? " day" : " days") + " Early" : "—") + "</span></div>";
+    rows.forEach(function (r, i) {
+      var dl = r.late ? dtxt(r.late) : r.early ? dtxt(r.early) + " Early" : "—";
+      h += '<div class="prow"><span>' + (i + 1) + "</span><span>" + (r.due ? sd(r.due) : "—") + "</span><span>" + (r.pend ? "Pending" : sd(r.d)) + "</span><span>" + (r.pend === 1 ? "—" : inr(r.a)) + "</span><span>" + (r.pend ? "—" : inr(r.run)) + '</span><span class="' + (r.late ? "lt" : r.early ? "er" : "") + '">' + dl + "</span></div>";
     });
     return h + "</div>";
   }
@@ -1125,6 +1157,12 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var a = parts(c.firstDate), b = parts(t);
     var k = Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000 / step);
     if (k < 0 || k >= n) return null;
+    var AL = alloc(c);
+    if (AL) {
+      var cl = AL.cov[k], got = 0, last = "", onT = false;
+      cl.forEach(function (x) { got += x.a; if (x.d > last) last = x.d; if (x.d === t) onT = true; });
+      return (!onT && AL.need[k] > 0 && got >= AL.need[k]) ? { date: last, amt: AL.need[k] } : null;
+    }
     var need = Math.min((k + 1) * inst, td), run = 0, ds = Object.keys(c.paid || {}).sort();
     for (var i = 0; i < ds.length; i++) {
       var e = c.paid[ds[i]], v = (+e.cash || 0) + (+e.upi || 0);
@@ -1149,6 +1187,12 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     var a = parts(c.firstDate), b = parts(t);
     var k = Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000 / step);
     if (k < 0 || k >= n) return null;
+    var AL = alloc(c);
+    if (AL) {
+      var cr2 = 0, last2 = null;
+      AL.cov[k].forEach(function (x) { if (x.d < t) { cr2 += x.a; if (!last2 || x.d > last2) last2 = x.d; } });
+      return cr2 > 0 && cr2 < AL.need[k] ? { amt: cr2, date: last2 } : null;
+    }
     var run = 0, last = null, ds = Object.keys(c.paid || {}).sort();
     for (var i = 0; i < ds.length; i++) {
       if (ds[i] >= t) break;
@@ -1158,6 +1202,14 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     }
     var cr = run - k * inst;
     return cr > 0 && cr < inst ? { amt: cr, date: last } : null;
+  }
+  function gapDays(a, b) { var x = parts(a), y = parts(b); return Math.round((Date.UTC(y[0], y[1] - 1, y[2]) - Date.UTC(x[0], x[1] - 1, x[2])) / 86400000); }
+  /* money paid on date t that settles installments which were due EARLIER than t */
+  function lateSettled(c, t) {
+    var AL = alloc(c), m = 0;
+    if (!AL) return 0;
+    AL.cov.forEach(function (cl, k) { if (AL.due(k) < t) cl.forEach(function (x) { if (x.d === t) m += x.a; }); });
+    return m;
   }
   function dmyS(x) { var q = parts(x); return pad(q[2]) + "/" + pad(q[1]) + "/" + String(q[0]).slice(2); }
   var TDAY = ["ஞாயிறு", "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி"];
@@ -1232,6 +1284,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       var ec = se ? null : earlyCredit(c, t);
       if (ec) due = Math.max(Math.min(+c.installment || 0, pendingOf(c) + tot) - ec.amt, 0);
       var listed = isDueToday(c, t) && (!isDone(c) || tot > 0 || (t < today() && schedIdx(c, t) >= 0)) && !(isDone(c) && doneOn(c) && doneOn(c) < t);
+      if (listed && tot > 0) due += lateSettled(c, t);
       if (!listed && tot > 0) due = tot;
       var match = !q || [c.name, c.shop, c.phone, c.altPhone, c.loanId, c.area, c.fatherName].join(" ").toLowerCase().indexOf(q) >= 0;
       if (gotTab) {
@@ -1264,7 +1317,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     }
     $("#clist").innerHTML = rows.map(function (r) {
       var c = r.c, id = esc(c.id);
-      var st = r.p ? '<span class="st s2">Cash ' + inr(r.p.cash) + " · UPI " + inr(r.p.upi) + "</span>" : r.se ? '<span class="st s2">✓ Paid ' + esc(dmyS(r.se.date)) + (r.se.date > t ? " (late)" : "") + "</span>"
+      var st = r.p ? '<span class="st s2">Cash ' + inr(r.p.cash) + " · UPI " + inr(r.p.upi) + "</span>" : r.se ? '<span class="st s2">✓ Paid ' + esc(dmyS(r.se.date)) + (r.se.date > t ? "<br>" + gapDays(t, r.se.date) + (gapDays(t, r.se.date) === 1 ? " day late" : " days late") : "") + "</span>"
         : r.rank === 2 ? '<span class="st s2">✓ Collected ' + inr(r.tot) + "</span>"
         : r.rank === 1 ? '<span class="st s1">Collected ' + inr(r.tot) + "</span>"
         : '<span class="st s0">' + (future ? "Due" : "Pending") + "</span>";

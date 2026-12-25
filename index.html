@@ -694,8 +694,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     Object.keys(c.paid || {}).sort().forEach(function (d) {
       var e = c.paid[d], a = (+e.cash || 0) + (+e.upi || 0), take;
       if (a <= 0) return;
-      if (isDueToday(c, d)) {
-        var k0 = schedIdx(c, d);
+      if (c.firstDate <= d) {
+        var k0 = Math.min(n - 1, Math.floor(gapDays(c.firstDate, d) / step));
         if (k0 >= 0 && rem[k0] > 0) { take = Math.min(a, rem[k0]); rem[k0] -= take; cov[k0].push({ d: d, a: take }); a -= take; }
       }
       for (k = 0; k < n && a > 0; k++) if (rem[k] > 0) { take = Math.min(a, rem[k]); rem[k] -= take; cov[k].push({ d: d, a: take }); a -= take; }

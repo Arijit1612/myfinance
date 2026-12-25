@@ -252,6 +252,8 @@ main { padding-block: 16px 40px; }
 /* payment history */
 .subh { margin: 6px 0 0; font-size: 17px; font-weight: 600; }
 .ptable { display: grid; gap: 8px; }
+.ptable.four .prow { grid-template-columns: 0.55fr 1.5fr 1fr 1.1fr; gap: 4px; }
+.ptable.four .prow span { padding: 10px 4px; font-size: 12px; text-align: center; white-space: nowrap; overflow-wrap: normal; }
 .ptable.six .prow { grid-template-columns: 0.45fr 1.1fr 1.3fr 0.95fr 1.05fr 0.85fr; gap: 3px; }
 .ptable.six .prow span { padding: 8px 2px; font-size: 11px; text-align: center; overflow-wrap: normal; word-break: normal; }
 .ptable.six .prow:not(.phead) span:nth-child(2), .ptable.six .prow:not(.phead) span:nth-child(3) { white-space: nowrap; }
@@ -817,6 +819,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   }
 
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dotD(x) { var p = parts(x); return pad(p[2]) + "." + pad(p[1]) + "." + String(p[0]).slice(2); }
   function fmtD(x) { var p = parts(x); return pad(p[2]) + " " + MON[p[1] - 1] + " " + p[0]; }
   function historyHtml(c) {
     var days = Object.keys(c.paid || {}).filter(function (d) { var e = c.paid[d]; return (+e.cash || 0) + (+e.upi || 0) > 0; }).sort();
@@ -824,7 +827,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     if (!days.length) return h + '<p class="meta">No payments yet.</p>';
     var inst = +c.installment || 0, step = c.scheme === "daily" ? 1 : 7, n = count(c);
     function gap(a, b) { var x = parts(a), y = parts(b); return Math.round((Date.UTC(y[0], y[1] - 1, y[2]) - Date.UTC(x[0], x[1] - 1, x[2])) / 86400000); }
-    function sd(x) { var q = parts(x); return pad(q[2]) + "/" + pad(q[1]) + "/" + String(q[0]).slice(2); }
+    function sd(x) { var q = parts(x); return pad(q[2]) + "." + pad(q[1]) + "." + String(q[0]).slice(2); }
     function dtxt(k) { return k + (k === 1 ? " day" : " days"); }
     var run = 0, pays = [], rows = [], anyLate = false, A = alloc(c), shown = {};
     days.forEach(function (d, i) {
@@ -852,8 +855,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
     });
     if (A) for (var pk = 0; pk < A.rem.length; pk++) if (A.rem[pk] > 0 && A.due(pk) < today() && !shown[pk]) { rows.push({ due: A.due(pk), pend: 2, a: A.rem[pk], late: Math.max(0, gap(A.due(pk), today())) }); anyLate = true; }
     if (!anyLate || c.scheme === "daily") {
-      h += '<div class="ptable"><div class="prow phead"><span>S.No</span><span>Date</span><span>EMI</span><span>Total Repaid</span></div>';
-      pays.forEach(function (r) { h += '<div class="prow"><span>' + r.i + "</span><span>" + fmtD(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + "</span></div>"; });
+      h += '<div class="ptable four"><div class="prow phead"><span>S.No</span><span>Date</span><span>EMI</span><span>Total</span></div>';
+      pays.forEach(function (r) { h += '<div class="prow"><span>' + r.i + "</span><span>" + dotD(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + "</span></div>"; });
       return h + "</div>";
     }
     rows.sort(function (x, y) { var a1 = x.due || "9999", b1 = y.due || "9999"; return a1 < b1 ? -1 : a1 > b1 ? 1 : 0; });

@@ -887,7 +887,8 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         ["Total installments", pl(count(c)), ""],
         ["Installments paid", pl(paidCount(c)), paidCount(c) > 0 ? "good" : ""],
         ["Remaining installments", pl(count(c) - paidCount(c)), count(c) - paidCount(c) > 0 ? "warn" : "good"],
-        ["Start date", dmy(c.loanDate), ""],
+        ["Loan date", dmy(c.loanDate), ""],
+        ["Collection date", c.firstDate ? dmy(c.firstDate) : "—", ""],
         ["End date", dmy(c.endDate), ""],
         ["Next due date", nd.text, nd.cls]
       ];

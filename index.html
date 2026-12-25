@@ -848,7 +848,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
       sec.forEach(function (ci) { var sdue = A.due(ci); rows.push({ due: sdue, pend: 1, late: Math.max(0, gap(sdue, d)) }); anyLate = true; });
     });
     if (A) for (var pk = 0; pk < A.rem.length; pk++) if (A.rem[pk] > 0 && A.due(pk) < today() && !shown[pk]) { rows.push({ due: A.due(pk), pend: 2, a: A.rem[pk], late: Math.max(0, gap(A.due(pk), today())) }); anyLate = true; }
-    if (!anyLate) {
+    if (!anyLate || c.scheme === "daily") {
       h += '<div class="ptable"><div class="prow phead"><span>S.No</span><span>Date</span><span>EMI</span><span>Total Repaid</span></div>';
       pays.forEach(function (r) { h += '<div class="prow"><span>' + r.i + "</span><span>" + fmtD(r.d) + "</span><span>" + inr(r.a) + "</span><span>" + inr(r.run) + "</span></div>"; });
       return h + "</div>";

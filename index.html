@@ -707,6 +707,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
   function dueCnt(c) { if (!c.firstDate || c.firstDate > today()) return 0; var st = c.scheme === "daily" ? 1 : 7; return Math.min(count(c), Math.floor(gapDays(c.firstDate, today()) / st) + 1); }
   function pendOf(c) { var inst = +c.installment || 0; return Math.max(0, Math.min(+c.totalDue || 0, dueCnt(c) * inst) - sum(c)); }
   function pendTxt(c) { var p = pendOf(c), inst = +c.installment || 1; if (p <= 0) return "Nil"; return c.scheme === "daily" ? Math.ceil(p / inst) + " days · " + inr(p) : inr(p); }
+  function entCnt(c) { var A = alloc(c), n = 0; if (!A) return 0; A.cov.forEach(function (x) { if (x.length) n++; }); return n; }
   function nextDue(c) {
     if (isDone(c)) return { text: "Completed", cls: "good" };
     var inst = +c.installment || 1, k = Math.floor(sum(c) / inst), A = alloc(c);
@@ -890,7 +891,7 @@ input[type="file"] { width: 100%; color: var(--muted); font-size: 14px; }
         ["Balance", inr(pendingOf(c)), pendingOf(c) > 0 ? "warn" : "good"],
         ["Due amount", inr(c.installment) + (c.scheme === "daily" ? " / day" : " / week"), ""],
         ["Period", c.scheme === "daily" ? count(c) + " Days · Daily" : (c.weeks || "") + " Weeks · Weekly", ""],
-        ["Total installments", dueCnt(c) + " / " + pl(count(c)), ""],
+        ["Total installments", entCnt(c) + " / " + pl(count(c)), ""],
         ["Installments paid", pl(paidCount(c)), paidCount(c) > 0 ? "good" : ""],
         ["Pending", pendTxt(c), pendOf(c) > 0 ? "warn" : "good"],
         ["Remaining installments", pl(count(c) - paidCount(c)), count(c) - paidCount(c) > 0 ? "warn" : "good"],
